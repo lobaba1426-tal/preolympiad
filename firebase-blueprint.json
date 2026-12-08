@@ -1,0 +1,402 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Private user account record containing PII and role.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "institution": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "group": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "role": {
+          "type": "string",
+          "enum": ["student", "admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "name", "email", "role", "createdAt"]
+    },
+    "StudentProfile": {
+      "title": "StudentProfile",
+      "description": "Public non-PII student profile for merit rankings and participant statistics.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "institution": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "group": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "name", "createdAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted administrator allowlist entry keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "Exam": {
+      "title": "Exam",
+      "description": "MCQ examination configuration and publishing metadata.",
+      "type": "object",
+      "properties": {
+        "examId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "group": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "duration": {
+          "type": "number"
+        },
+        "totalQuestions": {
+          "type": "number"
+        },
+        "totalMarks": {
+          "type": "number"
+        },
+        "marksPerQuestion": {
+          "type": "number"
+        },
+        "negativeMarking": {
+          "type": "boolean"
+        },
+        "negativeMarkValue": {
+          "type": "number"
+        },
+        "shuffleQuestions": {
+          "type": "boolean"
+        },
+        "shuffleOptions": {
+          "type": "boolean"
+        },
+        "startAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "endAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "published", "archived"]
+        },
+        "weight": {
+          "type": "number"
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "examId",
+        "title",
+        "group",
+        "duration",
+        "totalQuestions",
+        "totalMarks",
+        "marksPerQuestion",
+        "negativeMarking",
+        "negativeMarkValue",
+        "shuffleQuestions",
+        "shuffleOptions",
+        "startAt",
+        "endAt",
+        "status",
+        "weight",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Question": {
+      "title": "Question",
+      "description": "Student-facing MCQ question without answer key.",
+      "type": "object",
+      "properties": {
+        "questionId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "examId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "order": {
+          "type": "number"
+        },
+        "question": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "questionBn": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "questionAr": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "options": {
+          "type": "object"
+        },
+        "marks": {
+          "type": "number"
+        }
+      },
+      "required": ["questionId", "examId", "order", "question", "options", "marks"]
+    },
+    "ExamKey": {
+      "title": "ExamKey",
+      "description": "Protected answer key, explanations, and Hadith references for an exam.",
+      "type": "object",
+      "properties": {
+        "examId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "items": {
+          "type": "object"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["examId", "items", "updatedAt"]
+    },
+    "Attempt": {
+      "title": "Attempt",
+      "description": "Student examination attempt, locked answers, and finalized score.",
+      "type": "object",
+      "properties": {
+        "attemptId": {
+          "type": "string",
+          "maxLength": 260,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "examId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "examTitle": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "examGroup": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "studentId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "institution": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "answers": {
+          "type": "object"
+        },
+        "score": {
+          "type": "number"
+        },
+        "totalMarks": {
+          "type": "number"
+        },
+        "percentage": {
+          "type": "number"
+        },
+        "correctCount": {
+          "type": "number"
+        },
+        "wrongCount": {
+          "type": "number"
+        },
+        "unansweredCount": {
+          "type": "number"
+        },
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "submittedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "durationSeconds": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["in_progress", "submitted", "finalized"]
+        }
+      },
+      "required": [
+        "attemptId",
+        "examId",
+        "examTitle",
+        "studentId",
+        "studentName",
+        "answers",
+        "score",
+        "totalMarks",
+        "percentage",
+        "correctCount",
+        "wrongCount",
+        "unansweredCount",
+        "startedAt",
+        "durationSeconds",
+        "status"
+      ]
+    },
+    "PlatformSettings": {
+      "title": "PlatformSettings",
+      "description": "Global countdown, overall merit ranking threshold, and platform metadata.",
+      "type": "object",
+      "properties": {
+        "countdownTitle": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "countdownDate": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "minExamsForOverall": {
+          "type": "number"
+        },
+        "aboutText": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["countdownTitle", "countdownDate", "minExamsForOverall", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Private user account records with email PII and role."
+    },
+    "/student_profiles/{userId}": {
+      "schema": { "$ref": "#/entities/StudentProfile" },
+      "description": "Public student names and institutions for leaderboards without PII."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted administrator allowlist."
+    },
+    "/exams/{examId}": {
+      "schema": { "$ref": "#/entities/Exam" },
+      "description": "Examination definitions."
+    },
+    "/exams/{examId}/questions/{questionId}": {
+      "schema": { "$ref": "#/entities/Question" },
+      "description": "Exam questions without answer keys."
+    },
+    "/exam_keys/{examId}": {
+      "schema": { "$ref": "#/entities/ExamKey" },
+      "description": "Protected answer keys and explanations unlocked only after submission or for admins."
+    },
+    "/attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/Attempt" },
+      "description": "Student exam attempts keyed deterministically as {studentId}_{examId}."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/PlatformSettings" },
+      "description": "Platform countdown and overall ranking settings."
+    }
+  }
+}

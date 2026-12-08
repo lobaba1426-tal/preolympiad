@@ -1,0 +1,6 @@
+{
+  "name": "Hasanah Hadith Olympiad 2027 — Preparation Platform",
+  "description": "Independent online MCQ quiz, practice, and merit ranking platform for Hasanah Hadith Olympiad 2027 preparation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
