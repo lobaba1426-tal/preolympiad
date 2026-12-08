@@ -66,12 +66,16 @@ export function ensureUserRecords(
   return task;
 }
 
-function readPendingRegistrationMeta(email: string): { institution?: string; group?: string } {
+function readPendingRegistrationMeta(email: string): {
+  name?: string;
+  institution?: string;
+  group?: string;
+} {
   try {
     if (typeof window === 'undefined' || !email) return {};
     const raw = window.localStorage.getItem(`hho_reg_meta_${email.trim().toLowerCase()}`);
     if (!raw) return {};
-    return JSON.parse(raw) as { institution?: string; group?: string };
+    return JSON.parse(raw) as { name?: string; institution?: string; group?: string };
   } catch {
     return {};
   }
@@ -121,6 +125,7 @@ async function ensureUserRecordsInternal(
 
   const displayName = (
     extra?.name ||
+    pendingMeta.name ||
     existingProfile?.name ||
     fbUser.displayName ||
     fbUser.email?.split('@')[0] ||
@@ -147,20 +152,6 @@ async function ensureUserRecordsInternal(
   )
     .trim()
     .slice(0, SCHEMA_LIMITS.GROUP_MAX);
-
-  if (!fbUser.emailVerified) {
-    return {
-      profile: existingProfile || {
-        uid: fbUser.uid,
-        name: displayName,
-        email,
-        institution,
-        group,
-        role: 'student',
-      },
-      isAdmin: false,
-    };
-  }
 
   if (!existingProfile) {
     const newProfile: UserProfile = {

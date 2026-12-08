@@ -7,6 +7,7 @@ import {
   seededShuffle,
 } from './scoring';
 import { parseQuestionRows } from './excelImport';
+import { deriveStudentCredential } from './authCredential';
 import {
   computeCountdown,
   dhakaDatetimeLocalToIso,
@@ -309,6 +310,15 @@ test('extractQuizGroups and filterExamsByGroup group and filter published quizze
   assert.deepEqual(groupBMerit.map((r) => ({ id: r.studentId, rank: r.rank })), [
     { id: 's1', rank: 1 },
   ]);
+});
+
+test('deriveStudentCredential generates deterministic strong credentials across case/whitespace', async () => {
+  const c1 = await deriveStudentCredential('  Student@Example.COM ', 'project-123');
+  const c2 = await deriveStudentCredential('student@example.com', 'project-123');
+  const c3 = await deriveStudentCredential('other@example.com', 'project-123');
+  assert.equal(c1, c2);
+  assert.notEqual(c1, c3);
+  assert.ok(c1.length >= 24);
 });
 
 

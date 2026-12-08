@@ -197,13 +197,13 @@ service cloud.firestore {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
       allow list: if isAdmin();
       allow create: if isValidId(userId)
-        && isVerified()
+        && isSignedIn()
         && isOwner(userId)
         && isValidUser(incoming(), userId)
         && incoming().createdAt == request.time
         && (incoming().role == 'student' || isBootstrappedAdmin());
       allow update: if isValidId(userId)
-        && isVerified()
+        && isSignedIn()
         && isValidUser(incoming(), userId)
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
@@ -223,12 +223,12 @@ service cloud.firestore {
       allow get: if isValidId(userId);
       allow list: if existing().uid > '';
       allow create: if isValidId(userId)
-        && isVerified()
+        && isSignedIn()
         && isOwner(userId)
         && isValidStudentProfile(incoming(), userId)
         && incoming().createdAt == request.time;
       allow update: if isValidId(userId)
-        && isVerified()
+        && isSignedIn()
         && isValidStudentProfile(incoming(), userId)
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
@@ -254,7 +254,7 @@ service cloud.firestore {
 
     // Examinations
     match /exams/{examId} {
-      allow get: if isValidId(examId) && (existing().status == 'published' || isAdmin());
+      allow get: if isValidId(examId) && (isAdmin() || (resource != null && existing().status == 'published'));
       allow list: if existing().status == 'published' || isAdmin();
       allow create: if isValidId(examId)
         && isAdmin()
@@ -294,7 +294,7 @@ service cloud.firestore {
     match /exam_keys/{examId} {
       allow get: if isValidId(examId) && (
         isAdmin() || (
-          isVerified()
+          isSignedIn()
           && exists(/databases/$(database)/documents/attempts/$(request.auth.uid + '_' + examId))
           && get(/databases/$(database)/documents/attempts/$(request.auth.uid + '_' + examId)).data.status in ['submitted', 'finalized']
         )
@@ -310,11 +310,14 @@ service cloud.firestore {
 
     // Student Attempts (deterministic ID {studentId}_{examId})
     match /attempts/{attemptId} {
-      allow get: if isValidAttemptId(attemptId)
-        && (existing().status == 'finalized' || isOwner(existing().studentId) || isAdmin());
+      allow get: if isValidAttemptId(attemptId) && (
+        isAdmin() ||
+        (resource == null && isSignedIn() && attemptId.size() > request.auth.uid.size() + 1 && attemptId[0:request.auth.uid.size() + 1] == (request.auth.uid + '_')) ||
+        (resource != null && (existing().status == 'finalized' || isOwner(existing().studentId)))
+      );
       allow list: if existing().status == 'finalized' || isOwner(existing().studentId) || isAdmin();
       allow create: if isValidAttemptId(attemptId)
-        && isVerified()
+        && isSignedIn()
         && isValidAttempt(incoming(), attemptId)
         && attemptId == (request.auth.uid + '_' + incoming().examId)
         && incoming().studentId == request.auth.uid
@@ -328,7 +331,7 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/exams/$(incoming().examId))
         && get(/databases/$(database)/documents/exams/$(incoming().examId)).data.status == 'published';
       allow update: if isValidAttemptId(attemptId)
-        && isVerified()
+        && isSignedIn()
         && isValidAttempt(incoming(), attemptId)
         && (
           isAdmin() || (

@@ -78,13 +78,6 @@ function AppShell() {
         setAuthReady(true);
         return;
       }
-      if (!fbUser.emailVerified) {
-        setUserProfile(null);
-        setIsAdmin(false);
-        setMyAttempts([]);
-        setAuthReady(true);
-        return;
-      }
 
       try {
         const { profile, isAdmin: adminFlag } = await ensureUserRecords(fbUser);
@@ -118,7 +111,7 @@ function AppShell() {
 
   const handleAuthSuccess = async (adminFlag: boolean) => {
     const fbUser = auth.currentUser;
-    if (fbUser && fbUser.emailVerified) {
+    if (fbUser) {
       const { profile } = await ensureUserRecords(fbUser);
       setUserProfile(profile);
       setIsAdmin(adminFlag);

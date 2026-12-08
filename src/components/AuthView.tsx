@@ -1,6 +1,5 @@
 import {
   createUserWithEmailAndPassword,
-  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -8,9 +7,15 @@ import {
 } from 'firebase/auth';
 import { ArrowLeft, CheckCircle2, KeyRound, Mail } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import firebaseConfig from '../../firebase-applet-config.json';
 import { auth, googleProvider } from '../firebase';
 import { ensureUserRecords } from '../services/firestoreService';
-import { OLYMPIAD_GROUPS, OLYMPIAD_GROUP_INFO } from '../types';
+import {
+  BOOTSTRAPPED_ADMIN_EMAIL,
+  OLYMPIAD_GROUPS,
+  OLYMPIAD_GROUP_INFO,
+} from '../types';
+import { deriveStudentCredential } from '../utils/authCredential';
 
 interface AuthViewProps {
   onSuccess: (isAdmin: boolean) => void;
@@ -25,7 +30,8 @@ export function AuthView({ onSuccess, onBack }: AuthViewProps) {
   const [institution, setInstitution] = useState('');
   const [group, setGroup] = useState('');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [legacyPassword, setLegacyPassword] = useState('');
+  const [needsLegacyPassword, setNeedsLegacyPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [infoMsg, setInfoMsg] = useState('');
@@ -33,19 +39,16 @@ export function AuthView({ onSuccess, onBack }: AuthViewProps) {
   const mapAuthError = (err: unknown): string => {
     const code = (err as { code?: string })?.code || '';
     if (code === 'auth/operation-not-allowed') {
-      return 'ইমেইল ও পাসওয়ার্ড লগইন চালু করতে Firebase Console > Authentication > Sign-in method থেকে Email/Password সক্রিয় করুন। আপাতত নিচের Google লগইন ব্যবহার করতে পারেন।';
+      return 'ইমেইল লগইন চালু করতে Firebase Console > Authentication > Sign-in method থেকে Email/Password সক্রিয় করুন। অথবা উপরের Google লগইন ব্যবহার করুন।';
     }
     if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') {
-      return 'ইমেইল বা পাসওয়ার্ড সঠিক নয়।';
+      return 'এই ইমেইলে পূর্বের পাসওয়ার্ড দিয়ে অ্যাকাউন্ট তৈরি করা হয়েছিল। সঠিক পাসওয়ার্ড দিন অথবা Google দিয়ে প্রবেশ করুন।';
     }
     if (code === 'auth/user-not-found') {
-      return 'এই ইমেইলে কোনো অ্যাকাউন্ট পাওয়া যায়নি।';
+      return 'এই ইমেইলে কোনো অ্যাকাউন্ট পাওয়া যায়নি। অনুগ্রহ করে রেজিস্ট্রেশন ট্যাব থেকে নাম, ইমেইল ও গ্রুপ দিয়ে নিবন্ধন করুন।';
     }
-    if (code === 'auth/email-already-in-use') {
-      return 'এই ইমেইল দিয়ে ইতিমধ্যে অ্যাকাউন্ট তৈরি করা হয়েছে।';
-    }
-    if (code === 'auth/weak-password') {
-      return 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।';
+    if (code === 'auth/invalid-email') {
+      return 'অনুগ্রহ করে একটি সঠিক ইমেইল ঠিকানা লিখুন।';
     }
     if (code === 'auth/popup-closed-by-user') {
       return 'Google লগইন পপ-আপ বন্ধ করা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।';
@@ -72,36 +75,63 @@ export function AuthView({ onSuccess, onBack }: AuthViewProps) {
     e.preventDefault();
     setErrorMsg('');
     setInfoMsg('');
+
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail) {
+      setErrorMsg('অনুগ্রহ করে আপনার ইমেইল ঠিকানা লিখুন।');
+      return;
+    }
+
+    if (cleanEmail === BOOTSTRAPPED_ADMIN_EMAIL) {
+      setErrorMsg(
+        'অ্যাডমিন অ্যাকাউন্টে প্রবেশের জন্য উপরের "Google অ্যাকাউন্ট দিয়ে প্রবেশ করুন" বাটন ব্যবহার করুন।'
+      );
+      return;
+    }
+
     setLoading(true);
 
     try {
+      const derivedSecret = await deriveStudentCredential(cleanEmail, firebaseConfig.projectId);
+
       if (mode === 'login') {
-        const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
-        if (!cred.user.emailVerified) {
-          await sendEmailVerification(cred.user);
-          setInfoMsg(
-            'আপনার ইমেইল এখনো যাচাই (Verify) করা হয়নি। ইনবক্সে পাঠানো ভেরিফিকেশন লিংকে ক্লিক করে আবার লগইন করুন।'
-          );
-          setLoading(false);
+        const secretToUse =
+          needsLegacyPassword && legacyPassword ? legacyPassword : derivedSecret;
+        try {
+          const cred = await signInWithEmailAndPassword(auth, cleanEmail, secretToUse);
+          const { isAdmin } = await ensureUserRecords(cred.user);
+          onSuccess(isAdmin);
           return;
+        } catch (err) {
+          const code = (err as { code?: string })?.code || '';
+          if (
+            (code === 'auth/wrong-password' || code === 'auth/invalid-credential') &&
+            !needsLegacyPassword
+          ) {
+            setNeedsLegacyPassword(true);
+            setErrorMsg(
+              'এই ইমেইলটি পূর্বে পাসওয়ার্ড দিয়ে নিবন্ধিত হয়েছিল। অনুগ্রহ করে নিচের ঘরে আগের পাসওয়ার্ড দিন অথবা Google দিয়ে প্রবেশ করুন।'
+            );
+            return;
+          }
+          throw err;
         }
-        const { isAdmin } = await ensureUserRecords(cred.user);
-        onSuccess(isAdmin);
       } else if (mode === 'register') {
-        if (!name.trim()) {
+        const cleanName = name.trim();
+        if (!cleanName) {
           setErrorMsg('আপনার পূর্ণ নাম লিখুন।');
-          setLoading(false);
           return;
         }
         if (!group) {
           setErrorMsg('অনুগ্রহ করে আপনার অলিম্পিয়াড গ্রুপ নির্বাচন করুন।');
-          setLoading(false);
           return;
         }
+
         try {
           window.localStorage.setItem(
-            `hho_reg_meta_${email.trim().toLowerCase()}`,
+            `hho_reg_meta_${cleanEmail}`,
             JSON.stringify({
+              name: cleanName,
               institution: institution.trim(),
               group,
             })
@@ -109,15 +139,45 @@ export function AuthView({ onSuccess, onBack }: AuthViewProps) {
         } catch {
           // ignore storage errors
         }
-        const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
-        await updateProfile(cred.user, { displayName: name.trim() });
-        await sendEmailVerification(cred.user);
-        setInfoMsg(
-          'অ্যাকাউন্ট তৈরি হয়েছে! আপনার ইমেইলে পাঠানো ভেরিফিকেশন লিংকে ক্লিক করার পর লগইন করুন। (অথবা Google দিয়ে সরাসরি প্রবেশ করুন)'
-        );
-        setMode('login');
+
+        try {
+          const cred = await createUserWithEmailAndPassword(auth, cleanEmail, derivedSecret);
+          await updateProfile(cred.user, { displayName: cleanName });
+          const { isAdmin } = await ensureUserRecords(cred.user, {
+            name: cleanName,
+            institution: institution.trim(),
+            group,
+          });
+          onSuccess(isAdmin);
+          return;
+        } catch (err) {
+          const code = (err as { code?: string })?.code || '';
+          if (code === 'auth/email-already-in-use') {
+            try {
+              const cred = await signInWithEmailAndPassword(auth, cleanEmail, derivedSecret);
+              const { isAdmin } = await ensureUserRecords(cred.user);
+              onSuccess(isAdmin);
+              return;
+            } catch (signInErr) {
+              const signInCode = (signInErr as { code?: string })?.code || '';
+              if (
+                signInCode === 'auth/wrong-password' ||
+                signInCode === 'auth/invalid-credential'
+              ) {
+                setMode('login');
+                setNeedsLegacyPassword(true);
+                setErrorMsg(
+                  'এই ইমেইল দিয়ে পূর্বে পাসওয়ার্ডসহ অ্যাকাউন্ট তৈরি হয়েছিল। লগইন করতে পাসওয়ার্ড দিন অথবা Google দিয়ে প্রবেশ করুন।'
+                );
+                return;
+              }
+              throw signInErr;
+            }
+          }
+          throw err;
+        }
       } else {
-        await sendPasswordResetEmail(auth, email.trim());
+        await sendPasswordResetEmail(auth, cleanEmail);
         setInfoMsg('পাসওয়ার্ড রিসেট করার লিংক আপনার ইমেইলে পাঠানো হয়েছে।');
       }
     } catch (err) {
@@ -172,6 +232,8 @@ export function AuthView({ onSuccess, onBack }: AuthViewProps) {
               type="button"
               onClick={() => {
                 setMode('register');
+                setNeedsLegacyPassword(false);
+                setLegacyPassword('');
                 setErrorMsg('');
                 setInfoMsg('');
               }}
@@ -221,7 +283,9 @@ export function AuthView({ onSuccess, onBack }: AuthViewProps) {
                 <div className="w-full border-t border-[#075B46]/12" />
               </div>
               <div className="relative flex justify-center text-xs">
-                <span className="px-3 bg-white text-[#202923]/55">অথবা ইমেইল ব্যবহার করুন</span>
+                <span className="px-3 bg-white text-[#202923]/55">
+                  অথবা পাসওয়ার্ড ছাড়াই ইমেইল ব্যবহার করুন
+                </span>
               </div>
             </div>
           </>
@@ -270,7 +334,7 @@ export function AuthView({ onSuccess, onBack }: AuthViewProps) {
                   htmlFor="auth-institution"
                   className="block text-sm font-medium text-[#202923] mb-1.5"
                 >
-                  শিক্ষা প্রতিষ্ঠানের নাম (ঐচ্ছিক)
+                  মাদরাসা / শিক্ষা প্রতিষ্ঠানের নাম (ঐচ্ছিক)
                 </label>
                 <input
                   id="auth-institution"
@@ -278,7 +342,7 @@ export function AuthView({ onSuccess, onBack }: AuthViewProps) {
                   maxLength={160}
                   value={institution}
                   onChange={(e) => setInstitution(e.target.value)}
-                  placeholder="স্কুল, কলেজ, মাদ্রাসা বা বিশ্ববিদ্যালয়"
+                  placeholder="আপনার মাদরাসা বা প্রতিষ্ঠানের নাম"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-[#075B46]/20 bg-white text-sm focus:outline-none focus:border-[#075B46]"
                 />
               </div>
@@ -325,31 +389,36 @@ export function AuthView({ onSuccess, onBack }: AuthViewProps) {
                 type="email"
                 required
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (needsLegacyPassword) {
+                    setNeedsLegacyPassword(false);
+                    setLegacyPassword('');
+                  }
+                }}
                 placeholder="student@example.com"
                 className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-[#075B46]/20 bg-white text-sm focus:outline-none focus:border-[#075B46]"
               />
             </div>
           </div>
 
-          {mode !== 'reset' && (
+          {mode === 'login' && needsLegacyPassword && (
             <div>
               <label
-                htmlFor="auth-password"
+                htmlFor="auth-legacy-password"
                 className="block text-sm font-medium text-[#202923] mb-1.5"
               >
-                পাসওয়ার্ড *
+                পূর্বের পাসওয়ার্ড *
               </label>
               <div className="relative">
                 <KeyRound className="w-4 h-4 text-[#202923]/40 absolute left-3.5 top-3" />
                 <input
-                  id="auth-password"
+                  id="auth-legacy-password"
                   type="password"
                   required
-                  minLength={6}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="ন্যূনতম ৬ অক্ষর"
+                  value={legacyPassword}
+                  onChange={(e) => setLegacyPassword(e.target.value)}
+                  placeholder="আপনার আগের পাসওয়ার্ড লিখুন"
                   className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-[#075B46]/20 bg-white text-sm focus:outline-none focus:border-[#075B46]"
                 />
               </div>
@@ -371,19 +440,11 @@ export function AuthView({ onSuccess, onBack }: AuthViewProps) {
           </button>
         </form>
 
-        <div className="mt-5 pt-4 border-t border-[#075B46]/10 flex items-center justify-between text-xs text-[#202923]/70">
-          {mode === 'login' ? (
-            <button
-              type="button"
-              onClick={() => {
-                setMode('reset');
-                setErrorMsg('');
-                setInfoMsg('');
-              }}
-              className="text-[#075B46] font-medium hover:underline cursor-pointer"
-            >
-              পাসওয়ার্ড ভুলে গেছেন?
-            </button>
+        <div className="mt-5 pt-4 border-t border-[#075B46]/10 space-y-2 text-xs text-[#202923]/70">
+          {mode !== 'reset' ? (
+            <p className="leading-relaxed">
+              কোনো পাসওয়ার্ড বা ইমেইল ভেরিফিকেশনের প্রয়োজন নেই। একবার লগইন করলে লগআউট না করা পর্যন্ত এই ডিভাইসে লগইন থাকবে।
+            </p>
           ) : (
             <button
               type="button"
@@ -395,6 +456,19 @@ export function AuthView({ onSuccess, onBack }: AuthViewProps) {
               className="text-[#075B46] font-medium hover:underline cursor-pointer"
             >
               লগইনে ফিরে যান
+            </button>
+          )}
+          {mode === 'login' && needsLegacyPassword && (
+            <button
+              type="button"
+              onClick={() => {
+                setMode('reset');
+                setErrorMsg('');
+                setInfoMsg('');
+              }}
+              className="text-[#075B46] font-medium hover:underline cursor-pointer"
+            >
+              পাসওয়ার্ড ভুলে গেছেন?
             </button>
           )}
         </div>
